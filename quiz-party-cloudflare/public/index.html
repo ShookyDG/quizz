@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz Party — Cloudflare Starter</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --ok: #22c55e;
+      --ko: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #1e293b, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+    .app {
+      width: 100%;
+      max-width: 680px;
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      padding: 2rem;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .score {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+    .category {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 0.4rem;
+    }
+    h1, h2 { margin: 0 0 1rem; line-height: 1.25; }
+    .options {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      margin-top: 1.25rem;
+    }
+    button.opt {
+      text-align: left;
+      padding: 1rem 1.15rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text);
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    button.opt:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: var(--accent);
+    }
+    button.opt.correct {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: var(--ok);
+    }
+    button.opt.wrong {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: var(--ko);
+    }
+    .footer {
+      margin-top: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 2.5rem;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #090d16;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      padding: 0.75rem 1.25rem;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    .feedback { color: var(--muted); font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <p class="feedback">Chargement des questions...</p>
+  </div>
+  <script>
+    let questions = [];
+    let index = 0;
+    let score = 0;
+    let answered = false;
+
+    async function init() {
+      try {
+        const res = await fetch("/api/questions");
+        questions = await res.json();
+        render();
+      } catch (err) {
+        document.getElementById("app").innerHTML = "<p>Impossible de charger les questions.</p>";
+      }
+    }
+
+    function render() {
+      const app = document.getElementById("app");
+      if (index >= questions.length) {
+        app.innerHTML = `
+          <div class="header">
+            <span class="badge">Partie terminée</span>
+            <span class="score">Score final : ${score} / ${questions.length}</span>
+          </div>
+          <h2>Bien joué !</h2>
+          <p class="feedback">Vous pouvez relancer une partie ou ajouter vos propres questions dans <code>src/index.js</code>.</p>
+          <div class="footer">
+            <span></span>
+            <button class="btn-primary" onclick="restart()">Rejouer</button>
+          </div>
+        `;
+        return;
+      }
+
+      const q = questions[index];
+      answered = false;
+      app.innerHTML = `
+        <div class="header">
+          <span class="badge">Question ${index + 1} / ${questions.length}</span>
+          <span class="score">Score : ${score}</span>
+        </div>
+        <div class="category">${q.category}</div>
+        <h2>${q.question}</h2>
+        <div class="options">
+          ${q.options.map((opt, i) => `
+            <button class="opt" id="opt-${i}" onclick="choose(${i})">${opt}</button>
+          `).join("")}
+        </div>
+        <div class="footer">
+          <span class="feedback" id="feedback">Sélectionnez une réponse</span>
+          <button class="btn-primary" id="next-btn" style="display:none" onclick="next()">Suivant</button>
+        </div>
+      `;
+    }
+
+    function choose(i) {
+      if (answered) return;
+      answered = true;
+      const q = questions[index];
+      const buttons = document.querySelectorAll("button.opt");
+      buttons.forEach(b => b.disabled = true);
+
+      const feedback = document.getElementById("feedback");
+      if (i === q.answer) {
+        score++;
+        document.getElementById(`opt-${i}`).classList.add("correct");
+        feedback.textContent = "Bonne réponse !";
+        document.querySelector(".score").textContent = `Score : ${score}`;
+      } else {
+        document.getElementById(`opt-${i}`).classList.add("wrong");
+        document.getElementById(`opt-${q.answer}`).classList.add("correct");
+        feedback.textContent = `Réponse attendue : ${q.options[q.answer]}`;
+      }
+      document.getElementById("next-btn").style.display = "inline-block";
+    }
+
+    function next() {
+      index++;
+      render();
+    }
+
+    function restart() {
+      index = 0;
+      score = 0;
+      render();
+    }
+
+    init();
+  </script>
+</body>
+</html>
