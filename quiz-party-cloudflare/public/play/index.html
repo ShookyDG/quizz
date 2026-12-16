@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Quiz Party — Télécommande</title>
+  <style>
+    :root {
+      --bg: #090d1a;
+      --card: #131b33;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1e293b 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100dvh;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 12px 16px;
+    }
+    .pill {
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 22px;
+      padding: 20px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #060913;
+      color: white;
+      font-size: 1.05rem;
+    }
+    .code-input {
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      font-weight: 800;
+      text-align: center;
+      font-size: 1.4rem !important;
+    }
+    .avatar-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .av-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 2px solid transparent;
+      background: rgba(255,255,255,0.06);
+      font-size: 1.35rem;
+      cursor: pointer;
+    }
+    .av-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.2);
+    }
+    button.join-btn {
+      width: 100%;
+      padding: 15px;
+      border-radius: 16px;
+      border: none;
+      background: linear-gradient(135deg, #38bdf8, #a855f7);
+      color: white;
+      font-size: 1.1rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .ans-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      flex: 1;
+      min-height: 260px;
+    }
+    .ans-btn {
+      border: none;
+      border-radius: 20px;
+      color: white;
+      font-size: 1.8rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .ans-btn:active { transform: scale(0.96); }
+    .ans-btn:disabled { opacity: 0.45; cursor: default; }
+    .b0 { background: #ef4444; }
+    .b1 { background: #3b82f6; }
+    .b2 { background: #f59e0b; }
+    .b3 { background: #10b981; }
+    .ans-btn.selected { outline: 4px solid white; transform: scale(1.02); opacity: 1 !important; }
+
+    .buzz-btn {
+      width: 100%;
+      padding: 18px;
+      border-radius: 18px;
+      border: none;
+      background: #facc15;
+      color: #090d1a;
+      font-size: 1.25rem;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .feedback {
+      text-align: center;
+      padding: 18px;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.06);
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div style="display:flex; align-items:center; gap:8px;">
+      <span id="myAvatar" style="font-size:1.3rem;">🦊</span>
+      <strong id="myName">Joueur</strong>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span class="pill" id="myScore">0 pts</span>
+      <span id="connState" style="font-size:0.8rem; color:var(--muted);">Hors ligne</span>
+    </div>
+  </div>
+
+  <div class="panel" id="app"></div>
+
+  <script>
+    const AVATARS = ["🦊", "🐼", "🐸", "🐙", "🦁", "🦄", "🐨", "🐲", "🐧", "🐯"];
+    const SHAPES = ["▲", "◆", "●", "■"];
+    const SESSION_KEY = "quiz_party_player_v1";
+
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(SESSION_KEY) || "{}"); } catch (_) {}
+
+    const params = new URLSearchParams(location.search);
+    let roomCode = (params.get("code") || saved.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    let playerName = saved.name || "";
+    let playerAvatar = AVATARS.includes(saved.avatar) ? saved.avatar : "🦊";
+    const clientId = saved.clientId || ("p_" + crypto.randomUUID());
+
+    let ws = null;
+    let joined = Boolean(roomCode && playerName);
+    let state = null;
+    let reconnectTimer = null;
+
+    const app = document.getElementById("app");
+    const elTopName = document.getElementById("myName");
+    const elTopAvatar = document.getElementById("myAvatar");
+    const elTopScore = document.getElementById("myScore");
+    const elConn = document.getElementById("connState");
+
+    function persistSession() {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        code: roomCode,
+        name: playerName,
+        avatar: playerAvatar,
+        clientId
+      }));
+    }
+
+    function connect() {
+      if (!joined || !roomCode) return;
+      if (ws) {
+        try { ws.close(); } catch (_) {}
+      }
+      clearTimeout(reconnectTimer);
+      elConn.textContent = "Connexion...";
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const url = `${proto}//${location.host}/ws?code=${encodeURIComponent(roomCode)}&role=player&clientId=${encodeURIComponent(clientId)}&name=${encodeURIComponent(playerName)}&avatar=${encodeURIComponent(playerAvatar)}`;
+      ws = new WebSocket(url);
+
+      ws.addEventListener("open", () => {
+        elConn.textContent = "Connecté";
+        elConn.style.color = "#4ade80";
+      });
+
+      ws.addEventListener("message", (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "state") {
+            state = msg;
+            render();
+          }
+        } catch (_) {}
+      });
+
+      ws.addEventListener("close", () => {
+        elConn.textContent = "Reconnexion...";
+        elConn.style.color = "#facc15";
+        reconnectTimer = setTimeout(connect, 1400);
+      });
+    }
+
+    function send(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
+    }
+
+    function render() {
+      elTopName.textContent = playerName || "Joueur";
+      elTopAvatar.textContent = playerAvatar;
+      if (state && state.me) {
+        elTopScore.textContent = `${state.me.score} pts`;
+      }
+
+      if (!joined) {
+        app.innerHTML = `
+          <h2 style="font-size:1.35rem;">Rejoindre un salon</h2>
+          <div>
+            <label for="inpCode">Code du salon</label>
+            <input id="inpCode" class="code-input" type="text" maxlength="6" value="${esc(roomCode)}" placeholder="ABCD" />
+          </div>
+          <div>
+            <label for="inpName">Votre pseudo</label>
+            <input id="inpName" type="text" maxlength="18" value="${esc(playerName)}" placeholder="Ex. Alex" />
+          </div>
+          <div>
+            <label>Avatar</label>
+            <div class="avatar-row">
+              ${AVATARS.map((av) => `
+                <button type="button" class="av-btn ${av === playerAvatar ? "active" : ""}" data-av="${esc(av)}">${esc(av)}</button>
+              `).join("")}
+            </div>
+          </div>
+          <button type="button" class="join-btn" id="btnJoin">Entrer dans la partie</button>
+        `;
+
+        app.querySelectorAll(".av-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            playerAvatar = btn.dataset.av;
+            persistSession();
+            render();
+          });
+        });
+
+        document.getElementById("btnJoin").addEventListener("click", () => {
+          const codeVal = document.getElementById("inpCode").value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+          const nameVal = document.getElementById("inpName").value.trim().slice(0, 18);
+          if (codeVal.length < 4) {
+            alert("Entrez un code salon valide (4 caractères minimum).");
+            return;
+          }
+          roomCode = codeVal;
+          playerName = nameVal || "Joueur";
+          joined = true;
+          persistSession();
+          connect();
+          render();
+        });
+        return;
+      }
+
+      if (!state) {
+        app.innerHTML = `<div class="feedback">Connexion au salon <strong>${esc(roomCode)}</strong>...</div>`;
+        return;
+      }
+
+      if (state.phase === "lobby") {
+        app.innerHTML = `
+          <div class="feedback">
+            <div style="font-size: 2rem; margin-bottom: 8px;">${esc(playerAvatar)}</div>
+            <div>Tu es dans le salon <strong>${esc(state.code)}</strong> !</div>
+            <div style="color: var(--muted); font-size: 0.92rem; margin-top: 6px;">Regarde l'écran principal, la partie va démarrer.</div>
+          </div>
+          <button type="button" style="background:rgba(255,255,255,0.08); color:#cbd5e1; padding:12px; border-radius:12px; border:none; font-weight:700;" id="btnChange">Changer de pseudo / salon</button>
+        `;
+        document.getElementById("btnChange").addEventListener("click", () => {
+          joined = false;
+          render();
+        });
+        return;
+      }
+
+      if (state.phase === "question") {
+        const q = state.question;
+        const me = state.me || {};
+        const locked = Boolean(me.answered);
+        const count = q ? q.options.length : 4;
+
+        app.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="pill">Question ${state.questionIndex + 1}/${state.totalQuestions}</span>
+            <span style="color:var(--muted); font-size:0.88rem;">${locked ? "Réponse envoyée ✓" : "Choisis vite !"}</span>
+          </div>
+          <div class="ans-grid">
+            ${Array.from({ length: count }).map((_, idx) => `
+              <button
+                type="button"
+                class="ans-btn b${idx} ${me.selectedOption === idx ? "selected" : ""}"
+                ${locked ? "disabled" : ""}
+                data-idx="${idx}"
+              >
+                <span>${SHAPES[idx] || "•"}</span>
+                <span style="font-size:0.9rem; font-weight:700; opacity:0.92;">${esc(q.options[idx] || "")}</span>
+              </button>
+            `).join("")}
+          </div>
+          ${state.buzzerMode ? `<button type="button" class="buzz-btn" id="btnBuzz">🔔 BUZZER</button>` : ""}
+        `;
+
+        app.querySelectorAll(".ans-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const optionIndex = Number(btn.dataset.idx);
+            send({ type: "answer", optionIndex });
+          });
+        });
+
+        const btnBuzz = document.getElementById("btnBuzz");
+        if (btnBuzz) {
+          btnBuzz.addEventListener("click", () => send({ type: "buzz" }));
+        }
+        return;
+      }
+
+      if (state.phase === "reveal") {
+        const me = state.me || {};
+        const isCorrect = Boolean(me.isCorrect);
+        app.innerHTML = `
+          <div class="feedback" style="border: 2px solid ${me.answered ? (isCorrect ? "#22c55e" : "#ef4444") : "rgba(255,255,255,0.12)"};">
+            <div style="font-size: 2.2rem; margin-bottom: 8px;">
+              ${!me.answered ? "⏳" : (isCorrect ? "🎉" : "❌")}
+            </div>
+            <div>
+              ${!me.answered
+                ? "Temps écoulé sans réponse !"
+                : (isCorrect ? `Bonne réponse ! +${me.lastPoints || 0} pts` : "Raté sur cette question !")}
+            </div>
+            <div style="margin-top: 10px; color: #7dd3fc;">
+              Score total : ${me.score || 0} pts ${me.streak > 1 ? `• 🔥 Série ${me.streak}` : ""}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.phase === "podium") {
+        const rank = (state.leaderboard || []).findIndex((p) => p.id === clientId) + 1;
+        const me = state.me || {};
+        app.innerHTML = `
+          <div class="feedback">
+            <div style="font-size: 2.2rem; margin-bottom: 8px;">🏆</div>
+            <div style="font-size: 1.35rem;">Classement : #${rank || "-"}</div>
+            <div style="margin-top: 8px; color: #7dd3fc;">Score final : ${me.score || 0} pts</div>
+          </div>
+        `;
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    if (joined) {
+      connect();
+    }
+    render();
+  </script>
+</body>
+</html>
