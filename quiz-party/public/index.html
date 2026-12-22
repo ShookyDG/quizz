@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Quiz Party</title>
+<meta name="description" content="Jeu de quiz multi-écrans en français : un écran principal (tablette ou télévision) affiche le jeu, les smartphones servent de télécommandes après scan d’un QR code. Écran d’accueil, salon avec liste des joueurs, menu des modes de jeu. Ressemble à Kahoot ou Jackbox.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg1:#efeaff;--bg2:#ffe7f0;--card:#ffffff;--ink:#1d1a33;--muted:#6b6785;--accent:#6c4cf5;--accent2:#ff4f8b;--ok:#17a86b;--line:#ddd7f5;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg1:#181432;--bg2:#2a1233;--card:#251f45;--ink:#f3f0ff;--muted:#a9a3c9;--accent:#8c74ff;--accent2:#ff6fa0;--ok:#3ddc97;--line:#3a3363;color-scheme:dark}}
+:root[data-theme="dark"]{--bg1:#181432;--bg2:#2a1233;--card:#251f45;--ink:#f3f0ff;--muted:#a9a3c9;--accent:#8c74ff;--accent2:#ff6fa0;--ok:#3ddc97;--line:#3a3363;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+*{box-sizing:border-box}
+body{margin:0;min-height:100%;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg1);background-image:linear-gradient(135deg,var(--bg1),var(--bg2));background-attachment:fixed}
+.screen{display:none;min-height:100vh;padding:24px;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:20px;animation:in .35s ease}
+.screen.on{display:flex}
+@keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+h1{font-size:clamp(2.4rem,7vw,5rem);margin:0;line-height:1;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:clamp(1.5rem,4vw,2.4rem);margin:0}
+p{margin:0;color:var(--muted);font-size:clamp(1rem,2vw,1.25rem)}
+.btn{font:inherit;font-weight:700;border:0;border-radius:18px;padding:18px 30px;font-size:clamp(1.05rem,2.2vw,1.5rem);cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 8px 24px rgba(108,76,245,.3);transition:transform .15s,opacity .15s}
+.btn:hover:not(:disabled){transform:translateY(-2px) scale(1.02)}
+.btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.btn.ghost{background:transparent;color:var(--muted);box-shadow:none;border:2px solid var(--line);padding:12px 20px;font-size:1rem}
+.choices{display:flex;gap:24px;flex-wrap:wrap;justify-content:center;width:100%;max-width:900px}
+.choice{flex:1 1 300px;background:var(--card);border:2px solid var(--line);border-radius:28px;padding:36px 24px;cursor:pointer;font:inherit;color:var(--ink);display:flex;flex-direction:column;gap:10px;align-items:center;transition:.2s}
+.choice:hover{border-color:var(--accent);transform:translateY(-4px);box-shadow:0 14px 34px rgba(108,76,245,.25)}
+.choice .ic{font-size:clamp(3rem,7vw,4.5rem)}
+.choice b{font-size:clamp(1.4rem,3vw,2rem)}
+.choice small{color:var(--muted);font-size:clamp(.95rem,1.8vw,1.1rem)}
+.lobby{display:grid;grid-template-columns:minmax(260px,380px) minmax(260px,1fr);gap:28px;width:100%;max-width:1000px;text-align:left}
+@media (max-width:760px){.lobby{grid-template-columns:1fr}}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;align-items:center}
+#qr{background:#fff;padding:14px;border-radius:18px;line-height:0}
+#qr img,#qr canvas{max-width:100%;height:auto}
+.code{font-size:clamp(2rem,5vw,3rem);font-weight:800;letter-spacing:.2em;color:var(--accent);text-transform:uppercase}
+.urlbox{width:100%;font:inherit;font-size:.8rem;padding:8px 10px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--muted)}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;width:100%;max-height:50vh;overflow-y:auto}
+.plist li{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;background:linear-gradient(90deg,rgba(108,76,245,.12),rgba(255,79,139,.1));font-size:clamp(1.1rem,2.4vw,1.6rem);font-weight:700;animation:in .3s ease}
+.plist li .dot{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:1rem;flex:none}
+.plist li .ok{margin-left:auto;color:var(--ok)}
+.empty{color:var(--muted);font-style:italic;padding:20px 0;text-align:center;width:100%}
+.status{font-size:.95rem;color:var(--muted)}
+.status.err{color:var(--accent2);font-weight:600}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;width:100%;max-width:1100px}
+.mode{position:relative;background:var(--card);border:2px solid var(--line);border-radius:26px;padding:28px 20px;cursor:pointer;font:inherit;color:var(--ink);display:flex;flex-direction:column;gap:8px;align-items:center;transition:.2s}
+.mode:hover{border-color:var(--accent2);transform:translateY(-4px)}
+.mode .ic{font-size:3.4rem}.mode b{font-size:1.5rem}.mode small{color:var(--muted);font-size:1rem}
+.mode .soon{position:absolute;top:12px;right:12px;font-size:.7rem;font-weight:700;text-transform:uppercase;background:var(--accent);color:#fff;padding:3px 9px;border-radius:99px}
+.mode .votes{min-height:26px;display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:.85rem;font-weight:700;color:#fff}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(30px);background:var(--ink);color:var(--bg1);padding:14px 24px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.3s;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.phone{max-width:460px;margin:0 auto;width:100%}
+.phone input{width:100%;font:inherit;font-size:1.4rem;text-align:center;padding:18px;border-radius:18px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.phone input:focus{outline:none;border-color:var(--accent)}
+.pv{display:flex;flex-direction:column;gap:12px;width:100%}
+.pv .mode{flex-direction:row;padding:16px 18px;text-align:left;gap:14px}
+.pv .mode .ic{font-size:2rem}.pv .mode b{font-size:1.15rem}
+.pv .mode.sel{border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,76,245,.3)}
+.pulse{width:14px;height:14px;border-radius:50%;background:var(--ok);display:inline-block;animation:p 1.4s infinite}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(23,168,107,.5)}100%{box-shadow:0 0 0 16px rgba(23,168,107,0)}}
+</style>
+</head>
+<body>
+
+<!-- ÉCRAN PRINCIPAL : accueil -->
+<section class="screen" id="s-home">
+  <h1>Quiz <span>Party</span></h1>
+  <p>Comment voulez-vous jouer ?</p>
+  <div class="choices">
+    <button class="choice" id="b-solo"><span class="ic">📺</span><b>1 écran</b><small>Tout le monde joue sur cet écran</small></button>
+    <button class="choice" id="b-multi"><span class="ic">📱</span><b>Plusieurs écrans</b><small>Cet écran affiche le jeu, les smartphones servent de télécommandes</small></button>
+  </div>
+</section>
+
+<!-- ÉCRAN PRINCIPAL : salon -->
+<section class="screen" id="s-lobby">
+  <h2>Rejoignez la partie</h2>
+  <div class="lobby">
+    <div class="panel">
+      <p>Scannez avec votre smartphone</p>
+      <div id="qr"></div>
+      <div class="code" id="code"></div>
+      <input class="urlbox" id="base" aria-label="Lien de la page" spellcheck="false">
+      <div class="status" id="conn">Connexion…</div>
+    </div>
+    <div class="panel" style="align-items:stretch">
+      <h2 style="font-size:1.4rem;text-align:center">Joueurs <span id="count">(0)</span></h2>
+      <ul class="plist" id="plist"></ul>
+      <div class="empty" id="pempty">En attente des joueurs…</div>
+      <div class="status" id="joining" style="text-align:center"></div>
+    </div>
+  </div>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">
+    <button class="btn ghost" id="b-back">← Retour</button>
+    <button class="btn" id="b-go" disabled>Let’s go !</button>
+  </div>
+</section>
+
+<!-- ÉCRAN PRINCIPAL : menu des modes -->
+<section class="screen" id="s-menu">
+  <h1 style="font-size:clamp(2rem,5vw,3.4rem)">Choisissez un <span>mode de jeu</span></h1>
+  <div class="chips" id="menuPlayers"></div>
+  <div class="modes" id="modes"></div>
+  <p id="menuHint"></p>
+</section>
+
+<!-- SMARTPHONE : nom + ready -->
+<section class="screen" id="p-join">
+  <div class="phone pv" style="align-items:center;gap:18px">
+    <h2>Quiz <span style="color:var(--accent)">Party</span></h2>
+    <p>Partie <b class="code" style="font-size:1.4rem;letter-spacing:.15em" id="pcode"></b></p>
+    <input id="pname" maxlength="16" placeholder="Votre nom" autocomplete="off" autocapitalize="words">
+    <button class="btn" id="b-ready" style="width:100%">Ready !</button>
+    <div class="status" id="pconn">Connexion…</div>
+  </div>
+</section>
+
+<!-- SMARTPHONE : attente -->
+<section class="screen" id="p-wait">
+  <div class="phone pv" style="align-items:center">
+    <span class="pulse"></span>
+    <h2 id="pwho"></h2>
+    <p id="pmsg">Vous êtes prêt ! En attente du lancement de la partie…</p>
+    <button class="btn ghost" id="b-edit">Modifier mon nom</button>
+  </div>
+</section>
+
+<!-- SMARTPHONE : télécommande du menu -->
+<section class="screen" id="p-menu">
+  <div class="phone pv">
+    <h2>Quel mode jouer ?</h2>
+    <p>Votez, puis regardez l’écran principal.</p>
+    <div class="pv" id="pmodes"></div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var MODES=[
+ {id:"classic",ic:"🧠",name:"Quiz classique",desc:"Questions à choix multiples, le plus rapide marque le plus de points."},
+ {id:"duel",ic:"⚡",name:"Duel éclair",desc:"Deux joueurs s’affrontent, le plus rapide l’emporte."},
+ {id:"survie",ic:"💀",name:"Mort subite",desc:"Une mauvaise réponse et vous êtes éliminé."},
+ {id:"equipes",ic:"🤝",name:"Équipes",desc:"Faites équipe et cumulez vos points."}
+];
+var COLORS=["#6c4cf5","#ff4f8b","#17a86b","#f59e0b","#0ea5e9","#e11d48","#8b5cf6","#14b8a6"];
+function colorOf(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return COLORS[h%COLORS.length]}
+function show(id){document.querySelectorAll(".screen").forEach(function(s){s.classList.toggle("on",s.id===id)})}
+function toast(t){var el=$("toast");el.textContent=t;el.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){el.classList.remove("on")},2600)}
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+function clean(s){return String(s||"").replace(/[^\p{L}\p{N} ._'’-]/gu,"").trim().slice(0,16)}
+
+var room=null,code="",qr=null,players=[],menuOn=false;
+var m=/^#join-([a-z0-9]{4})$/.exec(location.hash);
+
+function connect(c,onErr){
+  if(!window.Peer){onErr("PeerJS non chargé : connexion internet requise");return Promise.resolve(null)}
+  return (m?guestNet:hostNet)(c,onErr).then(function(nr){room=nr;return nr});
+}
+function merge(o,p){for(var k in p){if(p[k]===null)delete o[k];else o[k]=p[k]}}
+/* Écran principal : reçoit les smartphones en direct (WebRTC via PeerJS) */
+function hostNet(c,onErr){
+  return new Promise(function(res){
+    var peer=new Peer("qzp-"+c),conns={},pl={},hostP={},hs=[],done=false;
+    function emit(){hs.forEach(function(h){h()})}
+    function bcast(){Object.keys(conns).forEach(function(id){try{conns[id].send({t:"s",host:hostP})}catch(e){}})}
+    var api={
+      leave:function(){try{peer.destroy()}catch(e){}return Promise.resolve()},
+      presence:function(p){merge(hostP,p);bcast();return Promise.resolve()},
+      peers:function(){return Object.keys(pl).map(function(id){return{peer:id,isMe:false,sameTab:false,presence:pl[id]}})},
+      onPeers:function(h){hs.push(h);return function(){hs=hs.filter(function(x){return x!==h})}}
+    };
+    peer.on("open",function(){done=true;res(api)});
+    peer.on("error",function(e){if(!done){done=true;onErr(e.type||"erreur");res(null)}});
+    peer.on("connection",function(conn){
+      conn.on("open",function(){conns[conn.peer]=conn;pl[conn.peer]={};conn.send({t:"s",host:hostP})});
+      conn.on("data",function(d){if(d&&d.t==="p"&&d.patch&&typeof d.patch==="object"&&pl[conn.peer]){merge(pl[conn.peer],d.patch);emit()}});
+      var gone=function(){delete pl[conn.peer];delete conns[conn.peer];emit()};
+      conn.on("close",gone);conn.on("error",gone);
+    });
+  });
+}
+/* Smartphone : se connecte à l’écran principal */
+function guestNet(c,onErr){
+  return new Promise(function(res){
+    var peer=new Peer(),mine={},hostP=null,hs=[],conn=null,done=false;
+    function emit(){hs.forEach(function(h){h()})}
+    function fail(w){if(!done){done=true;onErr(w);res(null)}}
+    var api={
+      leave:function(){try{peer.destroy()}catch(e){}return Promise.resolve()},
+      presence:function(p){merge(mine,p);if(conn&&conn.open)conn.send({t:"p",patch:p});emit();return Promise.resolve()},
+      peers:function(){var a=[{peer:"me",isMe:true,sameTab:true,presence:mine}];if(hostP)a.push({peer:"host",isMe:false,sameTab:false,presence:Object.assign({role:"host"},hostP)});return a},
+      onPeers:function(h){hs.push(h);return function(){hs=hs.filter(function(x){return x!==h})}}
+    };
+    setTimeout(function(){fail("délai dépassé")},12000);
+    peer.on("error",function(e){fail(e.type==="peer-unavailable"?"partie introuvable":(e.type||"erreur"))});
+    peer.on("open",function(){
+      conn=peer.connect("qzp-"+c,{reliable:true});
+      conn.on("open",function(){done=true;res(api)});
+      conn.on("data",function(d){if(d&&d.t==="s"&&d.host){hostP=d.host;emit()}});
+      conn.on("close",function(){hostP=null;emit()});
+    });
+  });
+}
+function listPlayers(){
+  if(!room)return[];
+  return room.peers().filter(function(p){return !p.isMe&&p.presence&&p.presence.role==="player"&&typeof p.presence.name==="string"})
+    .map(function(p){return{peer:p.peer,name:clean(p.presence.name),vote:p.presence.vote}});
+}
+
+/* ================= ÉCRAN PRINCIPAL ================= */
+function initHost(){
+  show("s-home");
+  $("b-solo").onclick=function(){players=[];renderMenu(false);show("s-menu")};
+  $("b-multi").onclick=startLobby;
+  $("b-back").onclick=function(){leaveRoom();show("s-home")};
+  $("b-go").onclick=function(){
+    menuOn=true;room&&room.presence({phase:"menu"});
+    renderMenu(true);show("s-menu");
+  };
+  $("base").onchange=drawQR;
+}
+function leaveRoom(){if(room){try{room.leave()}catch(e){}room=null}menuOn=false}
+window.addEventListener("hashchange",function(){if(/^#join-/.test(location.hash))location.reload()});
+function newCode(){var a="abcdefghjkmnpqrstuvwxyz23456789",s="";for(var i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)];return s}
+function drawQR(){
+  var base=$("base").value.trim().split("#")[0];
+  var url=base+"#join-"+code;
+  $("qr").innerHTML="";
+  try{qr=new QRCode($("qr"),{text:url,width:220,height:220,colorDark:"#1d1a33",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M})}catch(e){$("qr").textContent=url}
+}
+function startLobby(){
+  leaveRoom();code=newCode();players=[];
+  $("code").textContent=code;
+  $("base").value=location.href.split("#")[0];
+  $("conn").className="status";$("conn").textContent="Connexion…";
+  $("b-go").disabled=true;renderLobby();drawQR();show("s-lobby");
+  connect(code,function(why){
+    $("conn").className="status err";
+    $("conn").textContent="Connexion impossible ("+why+"). Vérifiez la connexion internet, ou jouez sur 1 écran.";
+  }).then(function(r){
+    if(!r)return;
+    $("conn").textContent="● Salon ouvert";
+    r.presence({role:"host",phase:"lobby"});
+    r.onPeers(function(){if(menuOn){renderMenu(true)}else{renderLobby()}});
+    renderLobby();
+  });
+}
+function renderLobby(){
+  players=listPlayers();
+  var ul=$("plist");ul.innerHTML="";
+  players.forEach(function(p){
+    var li=el("li");var d=el("span","dot",p.name.charAt(0).toUpperCase()||"?");d.style.background=colorOf(p.name);
+    li.appendChild(d);li.appendChild(el("span",null,p.name));li.appendChild(el("span","ok","✓ Ready"));ul.appendChild(li);
+  });
+  $("count").textContent="("+players.length+")";
+  $("pempty").style.display=players.length?"none":"block";
+  var joining=room?room.peers().filter(function(p){return !p.isMe&&p.presence&&p.presence.role==="joining"}).length:0;
+  $("joining").textContent=joining?joining+" joueur"+(joining>1?"s":"")+" en train de saisir son nom…":"";
+  $("b-go").disabled=!(players.length>0&&joining===0&&room);
+}
+function renderMenu(multi){
+  players=multi?listPlayers():[];
+  var chips=$("menuPlayers");chips.innerHTML="";
+  players.forEach(function(p){var c=el("span","chip",p.name);c.style.background=colorOf(p.name);chips.appendChild(c)});
+  var box=$("modes");box.innerHTML="";
+  MODES.forEach(function(md){
+    var b=el("button","mode");
+    b.appendChild(el("span","soon","Bientôt"));
+    b.appendChild(el("span","ic",md.ic));b.appendChild(el("b",null,md.name));b.appendChild(el("small",null,md.desc));
+    var v=el("div","votes");
+    players.filter(function(p){return p.vote===md.id}).forEach(function(p){var c=el("span","chip",p.name);c.style.background=colorOf(p.name);v.appendChild(c)});
+    b.appendChild(v);
+    b.onclick=function(){toast("« "+md.name+" » arrive bientôt !");if(multi&&room)room.presence({phase:"mode",mode:md.id})};
+    box.appendChild(b);
+  });
+  $("menuHint").textContent=multi?"Les joueurs votent depuis leur smartphone. Touchez un mode pour le choisir.":"Touchez un mode pour commencer.";
+}
+
+/* ================= SMARTPHONE ================= */
+function initPlayer(){
+  code=m[1];$("pcode").textContent=code;show("p-join");
+  var btn=$("b-ready");btn.disabled=true;
+  connect(code,function(why){
+    $("pconn").className="status err";
+    $("pconn").textContent="Connexion impossible ("+why+"). Vérifiez votre connexion et le code de la partie.";
+  }).then(function(r){
+    if(!r)return;
+    $("pconn").textContent="● Connecté";btn.disabled=false;
+    r.presence({role:"joining"});
+    r.onPeers(syncPhone);
+    syncPhone();
+  });
+  btn.onclick=function(){
+    var n=clean($("pname").value);
+    if(!n){$("pname").focus();return}
+    room.presence({role:"player",name:n,vote:null});
+    $("pwho").textContent="Salut "+n+" !";
+    syncPhone(true);
+  };
+  $("pname").onkeydown=function(e){if(e.key==="Enter")btn.click()};
+  $("b-edit").onclick=function(){room.presence({role:"joining",name:null,vote:null});show("p-join")};
+}
+var ready=function(){return room&&room.peers().some(function(p){return p.isMe&&p.sameTab&&p.presence&&p.presence.role==="player"})};
+function syncPhone(force){
+  if(!room)return;
+  var host=room.peers().filter(function(p){return !p.isMe&&p.presence&&p.presence.role==="host"})[0];
+  var cur=document.querySelector(".screen.on");cur=cur&&cur.id;
+  if(!ready()){ if(cur!=="p-join"&&!force)show("p-join"); return }
+  if(!host){$("pmsg").textContent="L’hôte n’est plus connecté…";show("p-wait");return}
+  var ph=host.presence.phase;
+  if(ph==="menu"||ph==="mode"){buildPhoneMenu();if(cur!=="p-menu")show("p-menu")}
+  else{$("pmsg").textContent="Vous êtes prêt ! En attente du lancement de la partie…";if(cur!=="p-wait")show("p-wait")}
+}
+function buildPhoneMenu(){
+  var me=room.peers().filter(function(p){return p.isMe&&p.sameTab})[0];
+  var mine=me&&me.presence.vote;
+  var box=$("pmodes");box.innerHTML="";
+  MODES.forEach(function(md){
+    var b=el("button","mode"+(mine===md.id?" sel":""));
+    b.appendChild(el("span","ic",md.ic));
+    var t=el("div");t.appendChild(el("b",null,md.name));b.appendChild(t);
+    b.onclick=function(){room.presence({vote:md.id})};
+    box.appendChild(b);
+  });
+}
+
+/* Empêche la mise en veille de l’écran (Wake Lock) */
+var wl=null;
+function keepAwake(){
+  if(!("wakeLock" in navigator)||document.visibilityState!=="visible"||wl)return;
+  navigator.wakeLock.request("screen").then(function(l){
+    wl=l;l.addEventListener("release",function(){wl=null});
+  }).catch(function(){});
+}
+keepAwake();
+document.addEventListener("visibilitychange",keepAwake);
+["click","touchstart","keydown"].forEach(function(ev){document.addEventListener(ev,keepAwake,{passive:true})});
+
+if(m)initPlayer();else initHost();
+})();
+</script>
+</body>
+</html>
